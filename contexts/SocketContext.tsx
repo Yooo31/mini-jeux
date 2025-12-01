@@ -1,4 +1,4 @@
-// contexts/SocketContext.tsx
+// contexts/SocketContext.tsx (modif)
 'use client';
 
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
@@ -10,11 +10,13 @@ type SocketType = Socket<ServerToClientEvents, ClientToServerEvents>;
 interface SocketContextType {
   socket: SocketType | null;
   isConnected: boolean;
+  getStoredPlayerId: () => string | null;
 }
 
 const SocketContext = createContext<SocketContextType>({
   socket: null,
   isConnected: false,
+  getStoredPlayerId: () => null,
 });
 
 export const useSocket = () => {
@@ -34,8 +36,6 @@ export const SocketProvider = ({ children }: SocketProviderProps) => {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Connexion au serveur Socket.IO
-    // En développement: localhost:3001, en production: votre URL
     const socketInstance: SocketType = io(process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:3001');
 
     socketInstance.on('connect', () => {
@@ -48,6 +48,17 @@ export const SocketProvider = ({ children }: SocketProviderProps) => {
       setIsConnected(false);
     });
 
+    // Réception de player:info — on stocke le playerId pour reconnexions
+    socketInstance.on('player:info', ({ playerId, roomCode }: { playerId: string; roomCode?: string }) => {
+      try {
+        localStorage.setItem('playerId', playerId);
+        if (roomCode) localStorage.setItem('roomCode', roomCode);
+      } catch (e) {
+        console.warn('Impossible de stocker playerId en localStorage', e);
+      }
+      console.log('player:info reçu, playerId stocké:', playerId);
+    });
+
     setSocket(socketInstance);
 
     return () => {
@@ -55,8 +66,16 @@ export const SocketProvider = ({ children }: SocketProviderProps) => {
     };
   }, []);
 
+  const getStoredPlayerId = () => {
+    try {
+      return localStorage.getItem('playerId');
+    } catch (e) {
+      return null;
+    }
+  };
+
   return (
-    <SocketContext.Provider value={{ socket, isConnected }}>
+    <SocketContext.Provider value={{ socket, isConnected, getStoredPlayerId }}>
       {children}
     </SocketContext.Provider>
   );

@@ -1,15 +1,21 @@
 // app/room/[code]/page.tsx
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Avatar } from '@/components/Avatar';
-import { useSocket } from '@/contexts/SocketContext';
-import { Copy, Crown, Users, LogOut, Gamepad2 } from 'lucide-react';
-import type { Room, Player, GameType } from '@/types';
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/Avatar";
+import { useSocket } from "@/contexts/SocketContext";
+import { Copy, Crown, Users, LogOut, Gamepad2 } from "lucide-react";
+import type { Room, Player, GameType } from "@/types";
 
 export default function RoomPage() {
   const params = useParams();
@@ -23,54 +29,60 @@ export default function RoomPage() {
   useEffect(() => {
     if (!socket || !isConnected) return;
 
-    socket.emit("room:get", roomCode);
+    // récupère stored id depuis localStorage via context helper ou directement
+    const storedId = (() => {
+      try {
+        return localStorage.getItem("playerId");
+      } catch (e) {
+        return null;
+      }
+    })();
 
-    // Écouter la création de room
-    socket.on('room:created', (createdRoom: Room, player: Player) => {
+    socket.emit("room:get", roomCode, storedId);
+
+    socket.on("room:created", (createdRoom: Room, player: Player) => {
       setRoom(createdRoom);
       setCurrentPlayer(player);
     });
 
-    // Écouter quand on rejoint une room
-    socket.on('room:joined', (joinedRoom: Room, player: Player) => {
+    socket.on("room:joined", (joinedRoom: Room, player: Player) => {
       setRoom(joinedRoom);
       setCurrentPlayer(player);
     });
 
-    // Écouter les mises à jour de la room
-    socket.on('room:updated', (updatedRoom: Room) => {
+    socket.on("room:updated", (updatedRoom: Room) => {
       setRoom(updatedRoom);
-      // Mettre à jour currentPlayer si nécessaire
-      if (currentPlayer) {
-        const updatedPlayer = updatedRoom.players.find(p => p.id === currentPlayer.id);
-        if (updatedPlayer) {
-          setCurrentPlayer(updatedPlayer);
-        }
+
+      setCurrentPlayer((prev) => {
+        if (!prev) return prev;
+        return updatedRoom.players.find((p) => p.id === prev.id) || prev;
+      });
+    });
+
+    socket.on("player:joined", (player: Player) => {
+      console.log("Nouveau joueur:", player);
+    });
+
+    socket.on("player:left", (playerId: string) => {
+      console.log("Joueur parti:", playerId);
+    });
+
+    socket.on("game:started", (gameType: GameType) => {
+      console.log("Jeu lancé:", gameType);
+      if (gameType === "game1") {
+        router.push("/game/black-or-white");
       }
     });
 
-    socket.on('player:joined', (player: Player) => {
-      console.log('Nouveau joueur:', player);
-    });
-
-    socket.on('player:left', (playerId: string) => {
-      console.log('Joueur parti:', playerId);
-    });
-
-    socket.on('game:started', (gameType: GameType) => {
-      console.log('Jeu lancé:', gameType);
-      // TODO: Rediriger vers la page du jeu
-    });
-
     return () => {
-      socket.off('room:created');
-      socket.off('room:joined');
-      socket.off('room:updated');
-      socket.off('player:joined');
-      socket.off('player:left');
-      socket.off('game:started');
+      socket.off("room:created");
+      socket.off("room:joined");
+      socket.off("room:updated");
+      socket.off("player:joined");
+      socket.off("player:left");
+      socket.off("game:started");
     };
-  }, [socket, isConnected, currentPlayer]);
+  }, [socket, isConnected]);
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(roomCode);
@@ -79,14 +91,20 @@ export default function RoomPage() {
 
   const handleLeaveRoom = () => {
     if (!socket) return;
-    socket.emit('room:leave');
-    router.push('/');
+    socket.emit("room:leave");
+    router.push("/");
   };
 
   const handleSelectGame = (gameType: GameType) => {
     if (!socket || !currentPlayer?.isHost) return;
     console.log(`Jeu sélectionné: ${gameType}`);
-    socket.emit('game:start', gameType);
+    socket.emit("game:start", gameType);
+
+    // Redirection vers le jeu
+    if (gameType === "game1") {
+      router.push("/game/black-or-white");
+    }
+    // TODO: Ajouter les redirections pour game2 et game3
   };
 
   if (!room) {
@@ -112,7 +130,9 @@ export default function RoomPage() {
             <div className="flex items-center justify-between">
               <div className="space-y-1">
                 <CardTitle className="text-2xl">Salle d'attente</CardTitle>
-                <CardDescription>Partagez le code avec vos amis</CardDescription>
+                <CardDescription>
+                  Partagez le code avec vos amis
+                </CardDescription>
               </div>
               <Button variant="outline" size="icon" onClick={handleLeaveRoom}>
                 <LogOut className="h-4 w-4" />
@@ -170,27 +190,29 @@ export default function RoomPage() {
                 <Gamepad2 className="h-5 w-5" />
                 <CardTitle>Choisir un jeu</CardTitle>
               </div>
-              <CardDescription>Sélectionnez un jeu pour commencer la partie</CardDescription>
+              <CardDescription>
+                Sélectionnez un jeu pour commencer la partie
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <Button
                 className="w-full h-20 text-lg"
                 variant="outline"
-                onClick={() => handleSelectGame('game1')}
+                onClick={() => handleSelectGame("game1")}
               >
-                🎯 Jeu 1
+                ⚫⚪ Noir ou Blanc
               </Button>
               <Button
                 className="w-full h-20 text-lg"
                 variant="outline"
-                onClick={() => handleSelectGame('game2')}
+                onClick={() => handleSelectGame("game2")}
               >
                 🎲 Jeu 2
               </Button>
               <Button
                 className="w-full h-20 text-lg"
                 variant="outline"
-                onClick={() => handleSelectGame('game3')}
+                onClick={() => handleSelectGame("game3")}
               >
                 🎮 Jeu 3
               </Button>
